@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-27
+
+### Added
+- **Codex Studio (Zero-CDP OpenAI Codex App Workbench)** (`sidecars/control_panel/` + `lib/codex_stream.mjs`):
+  - **Compact Card Stream**: Streams `transcript_full.jsonl` in bounded `O(1)` tail chunks into user prompt cards, collapsible `Thought · Xs` reasoning chips, `$ command` terminal cards with exit codes and stdout preview, inline red/green unified File Diff cards (`+N -M`) with 1-click file opening (`sidecar.ui.toggleAuxPane`), coalesced tool pills, and pinned live step checklists.
+  - **Full-Loop Codex Composer (`>`)**: Interactive bottom composer powered by official `window.sidecar.agent.sendMessage()` and `startConversation()`, supporting direct replies or spawning parallel tasks (`+ New`), plus a responsive left task rail in wide/sidebar layouts.
+  - **Real Context & Prompt Cache TTL Status Bar**: Displays active model, context footprint (`input_tokens + cache_read_tokens`), cache hit percentage, and live 1-second cache freshness countdown (`<3m Hot`, `3-4m Warm`, `4-5m Expiring`, `>=5m Cold`).
+  - **Dual Official Sidecar Entrypoints**: Registered both `SIDECAR_UI_ENTRYPOINT_AUX_PANE` (`/`) and `SIDECAR_UI_ENTRYPOINT_SIDEBAR` (`/?view=sidebar`) in `sidecar.json` without CDP injection or client binary patching.
+  - Preserved all **Live Progress** per-session/global/threshold controls inside the top header `⚙ Mode` drawer.
+- Expanded `test/verify.mjs` to 6 hermetic test suites covering `/api/stream`, compact unified diff computation, and transcript stream parsing.
+
 ## [1.3.0] - 2026-11-27
 
 ### Added

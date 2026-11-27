@@ -1,9 +1,10 @@
 /**
- * @fileoverview Sidecar backend for `live-progress` control panel.
+ * @fileoverview Sidecar backend for `Codex Studio` & `Live Progress` panel (`v2.0.0`).
  *
  * Exposes:
- *   GET  /api/conversations - Recent conversations for session selector
+ *   GET  /api/conversations - Recent conversations for session switcher & task rail
  *   GET  /api/state         - Current session/global config + live telemetry
+ *   GET  /api/stream        - Codex App compact card stream ($ commands, diffs, thoughts, cache TTL)
  *   POST /api/config        - Token-protected endpoint to update toggles
  */
 
@@ -11,6 +12,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
+import { readCodexStream } from '../../lib/codex_stream.mjs';
 import {
   analyzeTranscriptProgress,
   getEffectiveStatus,
@@ -25,6 +27,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CORE_PATH = join(__dirname, '..', '..', 'lib', 'progress_core.mjs');
+const STREAM_PATH = join(__dirname, '..', '..', 'lib', 'codex_stream.mjs');
 const MAIN_PATH = join(__dirname, 'main.mjs');
 
 const STATIC_FILES = {
@@ -59,6 +62,15 @@ function buildStateEtag(appData, storeDir, convId) {
   return `${convId}|${stateKey}|${transcriptKey}`;
 }
 
+function buildStreamEtag(appData, storeDir, convId) {
+  const stateKey = safeStatKey(join(storeDir, 'state.json'));
+  if (!convId) return `|${stateKey}|0|0`;
+  const logsDir = join(appData, 'brain', convId, '.system_generated', 'logs');
+  const fullKey = safeStatKey(join(logsDir, 'transcript_full.jsonl'));
+  const compactKey = safeStatKey(join(logsDir, 'transcript.jsonl'));
+  return `${convId}|${stateKey}|${fullKey}|${compactKey}`;
+}
+
 const telemetryCache = new Map();
 function getCachedTelemetry(appData, convId) {
   if (!convId || !ID_RE.test(convId)) {
@@ -75,8 +87,25 @@ function getCachedTelemetry(appData, convId) {
   return telemetry;
 }
 
+const streamCache = new Map();
+function getCachedStream(appData, convId) {
+  if (!convId || !ID_RE.test(convId)) {
+    return readCodexStream(appData, convId);
+  }
+  const logsDir = join(appData, 'brain', convId, '.system_generated', 'logs');
+  const key = `${safeStatKey(join(logsDir, 'transcript_full.jsonl'))}|${safeStatKey(join(logsDir, 'transcript.jsonl'))}`;
+  const cached = streamCache.get(convId);
+  if (cached && cached.key === key) {
+    return cached.stream;
+  }
+  const stream = readCodexStream(appData, convId);
+  if (streamCache.size > 32) streamCache.clear();
+  streamCache.set(convId, { key, stream });
+  return stream;
+}
+
 async function resolveConvTitle(appData, convId) {
-  if (!convId || !ID_RE.test(convId)) return '当前会话';
+  if (!convId || !ID_RE.test(convId)) return 'Codex Studio';
   const list = await listRecentConversations(appData, 50);
   const hit = list.find((c) => c.conversationId === convId);
   return hit?.title || `Session ${convId.slice(0, 8)}`;
@@ -138,6 +167,36 @@ app.api(
 );
 
 app.api(
+  '/api/stream',
+  async (data) => {
+    const convId = await resolveActiveConvId(data?.conversationId, app);
+    const appData = resolveAppData(convId);
+    const storeDir = getStoreDir(appData);
+    const etag = buildStreamEtag(appData, storeDir, convId);
+    if (data?.etag && data.etag === etag) {
+      return { conversationId: convId || null, unchanged: true, etag };
+    }
+
+    const state = readState(storeDir);
+    const status = getEffectiveStatus(state, convId);
+    const telemetry = getCachedTelemetry(appData, convId);
+    const stream = getCachedStream(appData, convId);
+    const title = await resolveConvTitle(appData, convId);
+
+    return {
+      conversationId: convId || null,
+      hostConversationId: String(app.config.conversationId || '').trim(),
+      title: oneLine(title, 64),
+      status,
+      telemetry,
+      stream,
+      etag,
+    };
+  },
+  'GET',
+);
+
+app.api(
   '/api/config',
   async (data) => {
     const convId = await resolveActiveConvId(data?.conversationId, app);
@@ -169,9 +228,14 @@ app.api(
 const initialMtimes = {
   main: safeStatKey(MAIN_PATH),
   core: safeStatKey(CORE_PATH),
+  stream: safeStatKey(STREAM_PATH),
 };
 const reloadTimer = setInterval(() => {
-  if (safeStatKey(MAIN_PATH) !== initialMtimes.main || safeStatKey(CORE_PATH) !== initialMtimes.core) {
+  if (
+    safeStatKey(MAIN_PATH) !== initialMtimes.main ||
+    safeStatKey(CORE_PATH) !== initialMtimes.core ||
+    safeStatKey(STREAM_PATH) !== initialMtimes.stream
+  ) {
     clearInterval(reloadTimer);
     console.log('[live-progress] backend source updated on disk; restarting sidecar');
     Promise.resolve(app.close())

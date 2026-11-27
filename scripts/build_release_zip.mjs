@@ -27,6 +27,7 @@ const INCLUDE_FILES = [
   'assets/logo.svg',
   'rules/AGENTS.md',
   'lib/progress_core.mjs',
+  'lib/codex_stream.mjs',
   'hooks/progress_hook.mjs',
   'scripts/progress_cli.mjs',
   'skills/progress/SKILL.md',

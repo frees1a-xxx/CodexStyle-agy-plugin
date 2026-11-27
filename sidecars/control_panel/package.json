@@ -1,6 +1,6 @@
 {
   "name": "control_panel",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "Live Progress quick-toggle sidecar panel"
 }

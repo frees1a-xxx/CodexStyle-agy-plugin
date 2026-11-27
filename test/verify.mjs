@@ -26,6 +26,12 @@ import {
   readState,
   updateConfig,
 } from '../lib/progress_core.mjs';
+import {
+  cleanUserPrompt,
+  computeCompactDiff,
+  readCodexStream,
+  unwrapArg,
+} from '../lib/codex_stream.mjs';
 import { bumpSemver, bumpVersions, checkVersions } from '../scripts/version_manager.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -359,6 +365,21 @@ async function testSidecarAndCli() {
     assert.equal(stateJson.status.effectiveMode, 'standard');
     assert.equal(stateJson.telemetry.totalTurns, 1);
 
+    // Check /api/stream & ETag short-circuit
+    const streamRes = await fetch(`${baseUrl}/api/stream?conversationId=${testConvId}`);
+    assert.equal(streamRes.status, 200);
+    const streamJson = await streamRes.json();
+    assert.equal(streamJson.stream.exists, true);
+    assert.equal(streamJson.stream.turns.length, 1);
+    assert.ok(streamJson.etag);
+
+    const cachedStreamRes = await fetch(
+      `${baseUrl}/api/stream?conversationId=${testConvId}&etag=${encodeURIComponent(streamJson.etag)}`,
+    );
+    assert.equal(cachedStreamRes.status, 200);
+    const cachedStreamJson = await cachedStreamRes.json();
+    assert.equal(cachedStreamJson.unchanged, true);
+
     const unauthPost = await fetch(`${baseUrl}/api/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -558,12 +579,89 @@ function testVersionManagerAndManifest() {
   }
 }
 
+function testCodexStreamAndDiff() {
+  assert.equal(unwrapArg('"npm test"'), 'npm test');
+  assert.deepEqual(unwrapArg('[{"title":"Build","status":"done"}]'), [{ title: 'Build', status: 'done' }]);
+  assert.equal(
+    cleanUserPrompt('<USER_REQUEST>\nFix bug\n</USER_REQUEST>\n<ADDITIONAL_METADATA>ignored</ADDITIONAL_METADATA>'),
+    'Fix bug',
+  );
+
+  const diff = computeCompactDiff('line1\nconst a = 1;\nline3', 'line1\nconst a = 2;\nconst b = 3;\nline3');
+  assert.equal(diff.removed, 1);
+  assert.equal(diff.added, 2);
+  assert.ok(diff.lines.some((l) => l.type === 'del' && l.text === 'const a = 1;'));
+  assert.ok(diff.lines.some((l) => l.type === 'add' && l.text === 'const b = 3;'));
+
+  const tempDir = mkdtempSync(join(tmpdir(), 'lp-stream-'));
+  try {
+    const convId = 'dddddddd-eeee-4fff-8aaa-222222222222';
+    const logsDir = join(tempDir, 'brain', convId, '.system_generated', 'logs');
+    mkdirSync(logsDir, { recursive: true });
+    const fullPath = join(logsDir, 'transcript_full.jsonl');
+
+    const steps = [
+      {
+        step_index: 0,
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        created_at: '2026-11-27T09:00:00Z',
+        content: '<USER_REQUEST>\nUpgrade widget\n</USER_REQUEST>',
+      },
+      {
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-11-27T09:00:02Z',
+        model: 'gemini-4-carbon-high',
+        input_tokens: 1000,
+        cache_read_tokens: 9000,
+        output_tokens: 120,
+        thinking: 'Inspecting core config first.',
+        content: 'Updating config and running verification.',
+        tool_calls: [
+          { name: 'update_focus', args: { focus: '"Editing widget"' } },
+          { name: 'update_steps', args: { steps: [{ title: 'Edit config', status: 'done' }] } },
+          { name: 'edit_file', args: { Path: JSON.stringify('d:\\proj\\cfg.js'), Target: '"const x = 1;"', Replacement: '"const x = 2;"' } },
+          { name: 'run_command', args: { CommandLine: '"npm test"', toolSummary: '"Run tests"' } },
+        ],
+      },
+      {
+        step_index: 2,
+        source: 'MODEL',
+        type: 'GENERIC',
+        created_at: '2026-11-27T09:00:04Z',
+        content: 'Created At: 2026-11-27\nCommand exited with code 0.\n\nCommand output:\nALL PASSED',
+      },
+    ];
+    writeFileSync(fullPath, steps.map((s) => JSON.stringify(s)).join('\n'), 'utf-8');
+
+    const stream = readCodexStream(tempDir, convId);
+    assert.equal(stream.exists, true);
+    assert.equal(stream.latestFocus, 'Editing widget');
+    assert.equal(stream.latestSteps?.length, 1);
+    assert.equal(stream.tokenStats?.contextTokens, 10000);
+    assert.equal(stream.tokenStats?.cacheHitRate, 90);
+    assert.equal(stream.turns.length, 1);
+
+    const items = stream.turns[0].items;
+    assert.ok(items.some((it) => it.kind === 'thought' && it.durationSec === 2));
+    assert.ok(items.some((it) => it.kind === 'diff' && it.added === 1 && it.removed === 1 && it.fileName === 'cfg.js'));
+    assert.ok(items.some((it) => it.kind === 'command' && it.commandLine === 'npm test' && it.exitCode === 0 && it.output.includes('ALL PASSED')));
+
+    console.log('[PASS] 6. Codex stream parser, diff engine & telemetry verified');
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   testStateAndOverrides();
   testTranscriptAnalysisAndHook();
   await testSidecarAndCli();
   testFastTailCapAndPrune();
   testVersionManagerAndManifest();
+  testCodexStreamAndDiff();
   console.log('ALL LIVE-PROGRESS CHECKS PASSED.');
 }
 

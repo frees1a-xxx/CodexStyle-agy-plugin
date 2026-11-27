@@ -1,136 +1,149 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'">
-  <title>Live Progress</title>
+  <title>Codex Studio · Live Progress</title>
   <script src="/preload.js"></script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="app">
-    <header class="header">
-      <div class="header-top">
-        <div class="title-group">
-          <div class="title-row">
-            <h1 class="title">Live Progress</h1>
-            <span id="effective-badge" class="status-badge standard">标准播报</span>
-          </div>
-          <p class="subtitle">像 Codex / Claude Code 一样边跑边输出中间进展，可在任意会话随时开关</p>
-        </div>
+  <div id="shell" class="codex-shell">
+    <!-- Left Task Rail (visible in sidebar / wide layout) -->
+    <aside id="task-rail" class="task-rail" aria-label="会话任务列表">
+      <div class="rail-header">
+        <span class="rail-brand">
+          <span class="brand-glyph">⌘</span>
+          <span>Codex Studio</span>
+        </span>
+        <button id="rail-new-btn" type="button" class="rail-new-btn" title="切换到新建并行任务模式">+ New</button>
       </div>
-
-      <div class="session-bar">
-        <label for="session-picker" class="session-label">目标会话:</label>
-        <select id="session-picker" class="session-picker" aria-label="选择要配置中间态播报的会话">
-          <option value="">加载中…</option>
-        </select>
+      <div id="rail-list" class="rail-list">
+        <div class="rail-empty">加载会话列表…</div>
       </div>
-    </header>
+    </aside>
 
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <main class="main">
-      <!-- Card 1: Per-session toggle -->
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">当前会话开关 (This Session)</h2>
-          <span id="session-title-hint" class="card-hint"></span>
-        </div>
-        <div id="session-modes" class="mode-grid">
-          <button type="button" class="mode-btn" data-session-mode="inherit">
-            <span class="mode-name">🔗 跟随全局</span>
-            <span class="mode-desc">使用下方的全局默认设置</span>
-          </button>
-          <button type="button" class="mode-btn" data-session-mode="standard">
-            <span class="mode-name">🟢 标准阶段播报</span>
-            <span class="mode-desc">关键阶段（调研/定位/编辑/测试）输出 1~2 句进展</span>
-          </button>
-          <button type="button" class="mode-btn" data-session-mode="detailed">
-            <span class="mode-name">🔵 高频详细播报</span>
-            <span class="mode-desc">每 1~2 次工具调用均播报一句实时动态</span>
-          </button>
-          <button type="button" class="mode-btn" data-session-mode="off">
-            <span class="mode-name">⚪ 关闭静默折叠</span>
-            <span class="mode-desc">仅在此会话关闭中间态播报，恢复默认折叠</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- Card 2: Global default toggle + threshold -->
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">全局默认开关 (All Sessions)</h2>
-          <span class="card-hint">对所有未单独覆写的会话生效</span>
-        </div>
-        <div id="global-modes" class="mode-grid three-cols">
-          <button type="button" class="mode-btn" data-global-mode="standard">
-            <span class="mode-name">🟢 标准播报</span>
-            <span class="mode-desc">默认推荐</span>
-          </button>
-          <button type="button" class="mode-btn" data-global-mode="detailed">
-            <span class="mode-name">🔵 高频详细</span>
-            <span class="mode-desc">每 1~2 步播报</span>
-          </button>
-          <button type="button" class="mode-btn" data-global-mode="off">
-            <span class="mode-name">⚪ 默认关闭</span>
-            <span class="mode-desc">静默批量执行</span>
-          </button>
+    <!-- Main Codex Workbench -->
+    <div class="workbench">
+      <!-- Top Compact Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <span id="run-dot" class="run-dot idle" title="会话状态"></span>
+          <select id="session-picker" class="session-select" aria-label="选择当前监控会话">
+            <option value="">加载中…</option>
+          </select>
+          <span id="focus-pill" class="focus-pill hidden"></span>
         </div>
 
-        <div class="slider-box">
-          <div class="slider-head">
-            <span class="slider-label">防黑盒静默步数阈值（连续无文字工具批次数）</span>
-            <span id="threshold-value" class="threshold-pill">5 步</span>
+        <div class="topbar-actions">
+          <button id="theme-btn" type="button" class="icon-btn" title="切换深浅配色">◐</button>
+          <button id="drawer-toggle-btn" type="button" class="mode-pill standard" aria-expanded="false" aria-controls="settings-drawer">
+            <span class="mode-dot"></span>
+            <span id="mode-pill-label">标准播报</span>
+            <span class="mode-caret">▾</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Collapsible Live Progress Settings Drawer -->
+      <section id="settings-drawer" class="settings-drawer hidden" aria-label="Live Progress 播报控制">
+        <div class="drawer-head">
+          <div>
+            <h2 class="drawer-title">Live Progress 播报开关与遥测</h2>
+            <p class="drawer-sub" id="drawer-session-name">当前会话设置</p>
           </div>
+          <div class="drawer-telemetry">
+            <span class="dt-item">轮次 <b id="stat-turns">0</b></span>
+            <span class="dt-item">工具 <b id="stat-batches">0</b></span>
+            <span class="dt-item">穿插 <b id="stat-interleaved">0</b></span>
+            <span class="dt-item">静默 <b id="stat-streak">0</b></span>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <div class="drawer-label">当前会话模式 (This Session)</div>
+          <div id="session-modes" class="chip-grid four">
+            <button type="button" class="chip-btn" data-session-mode="inherit">🔗 跟随全局</button>
+            <button type="button" class="chip-btn" data-session-mode="standard">🟢 标准播报</button>
+            <button type="button" class="chip-btn" data-session-mode="detailed">🔵 高频详细</button>
+            <button type="button" class="chip-btn" data-session-mode="off">⚪ 关闭折叠</button>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <div class="drawer-label">全局默认模式 (All Sessions)</div>
+          <div id="global-modes" class="chip-grid three">
+            <button type="button" class="chip-btn" data-global-mode="standard">🟢 标准推荐</button>
+            <button type="button" class="chip-btn" data-global-mode="detailed">🔵 高频详细</button>
+            <button type="button" class="chip-btn" data-global-mode="off">⚪ 默认关闭</button>
+          </div>
+        </div>
+
+        <div class="drawer-slider-row">
+          <span class="drawer-label">防黑盒静默阈值：<b id="threshold-value">5 步</b></span>
           <input id="threshold-slider" type="range" class="slider" min="2" max="10" step="1" value="5" aria-label="防黑盒静默步数阈值">
-          <div class="slider-ticks">
-            <span>2 步（极敏锐）</span>
-            <span>5 步（推荐）</span>
-            <span>10 步（宽松）</span>
-          </div>
         </div>
       </section>
 
-      <!-- Card 3: Live Session Telemetry -->
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">当前会话播报统计 (Session Telemetry)</h2>
-          <span id="telemetry-state" class="card-hint">实时监听</span>
-        </div>
-        <div class="stats-grid">
-          <div class="stat-item">
-            <div id="stat-turns" class="stat-value">0</div>
-            <div class="stat-label">对话轮次</div>
-          </div>
-          <div class="stat-item">
-            <div id="stat-batches" class="stat-value">0</div>
-            <div class="stat-label">工具批次</div>
-          </div>
-          <div class="stat-item">
-            <div id="stat-interleaved" class="stat-value">0</div>
-            <div class="stat-label">已穿插播报</div>
-          </div>
-          <div class="stat-item">
-            <div id="stat-streak" class="stat-value">0</div>
-            <div class="stat-label">当前连续静默</div>
-          </div>
-        </div>
+      <!-- Pinned Step Checklist Bar -->
+      <section id="steps-strip" class="steps-strip hidden" aria-label="当前任务步骤清单">
+        <button id="steps-toggle" type="button" class="steps-strip-head">
+          <span class="steps-summary">
+            <span class="steps-glyph">☑</span>
+            <span id="steps-count-label">0/0 步骤</span>
+          </span>
+          <span id="steps-collapse-arrow" class="steps-arrow">▾</span>
+        </button>
+        <div id="steps-list" class="steps-list"></div>
       </section>
 
-      <!-- Card 4: Tips -->
-      <section class="card tips-card">
-        <div class="card-head">
-          <h2 class="card-title">快捷用法</h2>
+      <!-- Main Scrollable Codex Compact Card Stream -->
+      <div class="stream-wrap">
+        <main id="stream-container" class="stream-container" aria-live="polite">
+          <div class="empty-state">
+            <div class="empty-icon">⌘</div>
+            <div class="empty-title">Codex Studio · 零注入原生工作台</div>
+            <div class="empty-desc">等待当前会话工具轨迹，或直接在下方输入指令发送给 Antigravity。</div>
+          </div>
+        </main>
+        <button id="jump-live-btn" type="button" class="jump-live-btn hidden">↓ 回到最新进展</button>
+      </div>
+
+      <!-- Bottom Codex Interactive Composer + Statusbar -->
+      <footer class="composer-dock">
+        <div class="composer-box">
+          <div class="composer-controls">
+            <button id="target-toggle-btn" type="button" class="target-chip reply" title="点击切换发送目标：当前会话 / 新建并行任务">
+              <span id="target-chip-text">↳ 当前会话</span>
+            </button>
+            <span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+          </div>
+          <div class="composer-input-row">
+            <span class="prompt-chevron">&gt;</span>
+            <textarea
+              id="prompt-input"
+              class="prompt-input"
+              rows="1"
+              placeholder="输入指令给 Codex / Antigravity…（实时在上方展开命令与 Diff）"
+            ></textarea>
+            <button id="send-btn" type="button" class="send-btn" title="发送消息">↑</button>
+          </div>
         </div>
-        <ul class="tips-list">
-          <li>在任意会话聊天框输入 <code>/progress on</code>、<code>/progress detailed</code> 或 <code>/progress off</code> 即可随时切换。</li>
-          <li>输入 <code>/progress reset</code> 可恢复该会话跟随全局默认设置。</li>
-          <li>也可以在「插件管理」页面一键开启或停用整个 <strong>Live Progress</strong> 插件。</li>
-        </ul>
-      </section>
-    </main>
+
+        <div class="statusbar" aria-label="模型与缓存状态栏">
+          <span id="sb-model" class="sb-cell mono">gemini</span>
+          <span class="sb-sep">·</span>
+          <span id="sb-ctx" class="sb-cell mono" title="当前上下文窗口占用与 Prompt Cache 命中率">ctx --</span>
+          <span class="sb-sep">·</span>
+          <span id="sb-ttl" class="sb-cell mono" title="Prompt Cache 热度倒计时（<3m 热 / 3-4m 温 / >=5m 冷）">cache --</span>
+          <span class="sb-sep">·</span>
+          <span id="sb-tools" class="sb-cell mono">tools 0</span>
+        </div>
+      </footer>
+    </div>
   </div>
 
   <script src="/app.js"></script>
