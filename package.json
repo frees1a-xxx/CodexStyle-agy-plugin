@@ -1,0 +1,21 @@
+{
+  "name": "codex-style-agy-plugin",
+  "version": "1.3.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "description": "Antigravity (agy) plugin for Codex & Claude-style live intermediate progress updates with per-session and global toggles.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/frees1a-xxx/CodexStyle-agy-plugin.git"
+  },
+  "scripts": {
+    "test": "node test/verify.mjs",
+    "version:check": "node scripts/version_manager.mjs check",
+    "version:bump": "node scripts/version_manager.mjs bump",
+    "build:zip": "node scripts/build_release_zip.mjs"
+  }
+}

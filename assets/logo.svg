@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="lp-grad" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <!-- Step 1: Completed check -->
+  <circle cx="32" cy="34" r="9" fill="#10b981"/>
+  <path d="M28 34L31 37L37 31" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="49" y="29" width="56" height="10" rx="5" fill="url(#lp-grad)" opacity="0.88"/>
+  <!-- Step 2: Live streaming progress pulse -->
+  <circle cx="32" cy="64" r="10" stroke="#06b6d4" stroke-width="4" fill="none"/>
+  <circle cx="32" cy="64" r="4.5" fill="#06b6d4"/>
+  <rect x="49" y="59" width="60" height="10" rx="5" fill="url(#lp-grad)"/>
+  <!-- Step 3: Next pending -->
+  <circle cx="32" cy="94" r="8" stroke="#10b981" stroke-opacity="0.45" stroke-width="3" fill="none"/>
+  <rect x="49" y="89" width="42" height="10" rx="5" fill="#10b981" opacity="0.42"/>
+</svg>

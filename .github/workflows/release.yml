@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify tag matches plugin SemVer
+        run: node scripts/version_manager.mjs check --expect-tag "${{ github.ref_name }}"
+
+      - name: Run full verification suite
+        run: npm test
+
+      - name: Build release archive
+        run: npm run build:zip
+
+      - name: Extract changelog release notes
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          node -e '
+            const fs = require("node:fs");
+            const ver = process.argv[1];
+            const text = fs.readFileSync("CHANGELOG.md", "utf8");
+            const escaped = ver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`^##\\s+\\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^##\\s+\\[|$)`, "m");
+            const m = re.exec(text);
+            const notes = m ? m[1].trim() : `Release v${ver}`;
+            fs.writeFileSync("dist/RELEASE_NOTES.md", notes + "\n", "utf8");
+          ' "${TAG_VER}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "CodexStyle-agy-plugin (${{ github.ref_name }})"
+          body_path: dist/RELEASE_NOTES.md
+          files: dist/CodexStyle-agy-plugin-${{ github.ref_name }}.zip
+          generate_release_notes: true

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.zip
+*.tmp
+*.log
+sidecar.log
+.DS_Store
+Thumbs.db

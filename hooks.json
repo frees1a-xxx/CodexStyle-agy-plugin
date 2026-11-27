@@ -1,0 +1,11 @@
+{
+  "live-progress-monitor": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/progress_hook.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

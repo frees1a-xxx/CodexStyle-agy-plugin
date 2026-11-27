@@ -1,0 +1,21 @@
+{
+  "name": "live-progress",
+  "displayName": "Live Progress (Codex Style)",
+  "version": "1.3.0",
+  "description": "Use Antigravity (agy) in Codex & Claude style: live intermediate progress updates during multi-step tasks, with per-session and global toggles (/progress + Live Progress panel).",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "frees1a-xxx",
+    "url": "https://github.com/frees1a-xxx"
+  },
+  "homepage": "https://github.com/frees1a-xxx/CodexStyle-agy-plugin",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/frees1a-xxx/CodexStyle-agy-plugin.git"
+  },
+  "suggestedPrompts": [
+    "/progress 查看当前会话与全局的中间态播报开关状态",
+    "/progress detailed 为当前会话开启高频详细中间态播报",
+    "/progress off 关闭当前会话的中间态播报（恢复默认折叠）"
+  ]
+}
